@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>LinkOS · TI04-708H</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<form id="login" class="card">
+	<div class="logo">Link<b>OS</b></div>
+	<div class="sub">KT TI04-708H</div>
+	<label><span data-t="Username">Username</span><input id="user" value="ubnt" autocomplete="username"></label>
+	<label><span data-t="Password">Password</span><input id="pass" type="password" autocomplete="current-password"></label>
+	<label><span data-t="Country">Country</span><select id="country"></select></label>
+	<label><span data-t="Language">Language</span><select id="lang"><option value="en">English</option><option value="ar">العربية</option></select></label>
+	<label class="check"><input id="terms" type="checkbox"> <span data-t="terms">I agree to use this device within the radio rules of my country</span></label>
+	<button data-t="Login">Login</button>
+	<p id="loginerr" class="err"></p>
+</form>
+
+<div id="app" hidden>
+	<header>
+		<div class="logo">Link<b>OS</b></div>
+		<div class="meta"><b>KT TI04-708H</b><span>LinkOS-OWRT v1.0.0</span><span id="uptime"></span></div>
+		<div class="gauges">
+			<label>CPU <meter id="cpu" max="100" high="85"></meter> <i id="cputxt"></i></label>
+			<label>RAM <meter id="ram" max="100" high="85"></meter> <i id="ramtxt"></i></label>
+		</div>
+		<button id="logout" class="ghost" data-t="Logout">Logout</button>
+	</header>
+	<nav id="tabs"></nav>
+	<div id="bar">
+		<span id="msg"></span>
+		<button id="save" data-t="Save">Save</button>
+		<button id="apply" class="primary" data-t="Apply">Apply changes</button>
+		<button id="discard" data-t="Discard">Discard</button>
+		<button id="reboot" class="danger" data-t="Reboot">Reboot</button>
+		<a href="/cgi-bin/luci/">Advanced LuCI</a>
+	</div>
+	<main id="view"></main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>

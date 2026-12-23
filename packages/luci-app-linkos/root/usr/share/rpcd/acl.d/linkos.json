@@ -1,0 +1,31 @@
+{
+	"luci-app-linkos": {
+		"description": "LinkOS web interface",
+		"read": {
+			"ubus": {
+				"system": ["board", "info"],
+				"uci": ["get", "changes"],
+				"network.device": ["status"],
+				"iwinfo": ["info", "assoclist", "devices", "txpowerlist", "freqlist"],
+				"luci-rpc": ["getWirelessDevices"],
+				"linkos": ["ports", "cpu", "discover", "lldp", "log"]
+			},
+			"uci": ["wireless", "network", "dhcp", "system", "dropbear", "snmpd", "watchcat", "linkos"],
+			"cgi-io": ["backup"]
+		},
+		"write": {
+			"ubus": {
+				"system": ["reboot"],
+				"session": ["destroy"],
+				"uci": ["set", "add", "delete", "apply", "confirm", "revert", "commit"],
+				"linkos": ["netmode", "setpassword", "service", "flash", "restore", "factory_reset"]
+			},
+			"uci": ["wireless", "network", "dhcp", "system", "dropbear", "snmpd", "watchcat", "linkos"],
+			"cgi-io": ["upload"],
+			"file": {
+				"/tmp/firmware.bin": ["write"],
+				"/tmp/backup.tar.gz": ["write"]
+			}
+		}
+	}
+}

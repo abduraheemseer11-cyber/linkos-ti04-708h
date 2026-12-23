@@ -1,0 +1,85 @@
+#!/bin/sh
+# First-boot defaults. Runs again after sysupgrade, so it stops if it has
+# already run (the marker is kept with the settings and erased by factory reset).
+
+[ "$(uci -q get linkos.main.configured)" = 1 ] && exit 0
+
+COUNTRY=US
+NET_MODE=bridge
+[ -f /etc/linkos-build ] && . /etc/linkos-build
+
+# Radios are detected asynchronously; wait for both before configuring them.
+i=0
+while [ "$(ls /sys/class/ieee80211 2>/dev/null | wc -l)" -lt 2 ] && [ $i -lt 40 ]; do
+	sleep 1
+	i=$((i + 1))
+done
+/sbin/wifi config
+
+found=0
+for radio in $(uci -q show wireless | sed -n 's/^wireless\.\([^.=]*\)=wifi-device$/\1/p'); do
+	case "$(uci -q get wireless.$radio.band)" in
+		2g) ssid=AbduRaheem_2G; channel=6;  htmode=HT20;  wds=0 ;;
+		5g) ssid=AbduRaheem_5G; channel=36; htmode=VHT40; wds=1 ;;
+		*) continue ;;
+	esac
+	iface="default_$radio"
+	uci batch <<EOF
+set wireless.$radio.disabled='0'
+set wireless.$radio.country='$COUNTRY'
+set wireless.$radio.channel='$channel'
+set wireless.$radio.htmode='$htmode'
+delete wireless.$radio.txpower
+set wireless.$iface=wifi-iface
+set wireless.$iface.device='$radio'
+set wireless.$iface.network='lan'
+set wireless.$iface.mode='ap'
+set wireless.$iface.ssid='$ssid'
+set wireless.$iface.encryption='none'
+set wireless.$iface.hidden='0'
+set wireless.$iface.wds='$wds'
+set wireless.$iface.disabled='0'
+EOF
+	found=$((found + 1))
+done
+uci commit wireless
+
+uci set network.lan.proto='static'
+uci -q delete network.lan.ipaddr
+uci set network.lan.ipaddr='192.168.1.20'
+uci set network.lan.netmask='255.255.255.0'
+uci commit network
+/usr/lib/linkos/netmode.sh "$NET_MODE"
+
+# Login: root/ubnt, plus "ubnt" as a second uid 0 account for SSH and web.
+printf 'ubnt\nubnt\n' | passwd root >/dev/null 2>&1
+grep -q '^ubnt:' /etc/passwd || echo 'ubnt:x:0:0:ubnt:/root:/bin/ash' >> /etc/passwd
+grep -q '^ubnt:' /etc/shadow || echo 'ubnt:!:0:0:99999:7:::' >> /etc/shadow
+printf 'ubnt\nubnt\n' | passwd ubnt >/dev/null 2>&1
+if ! uci -q get rpcd.ubnt >/dev/null; then
+	uci batch <<'EOF'
+set rpcd.ubnt=login
+set rpcd.ubnt.username='ubnt'
+set rpcd.ubnt.password='$p$ubnt'
+add_list rpcd.ubnt.read='*'
+add_list rpcd.ubnt.write='*'
+EOF
+	uci commit rpcd
+fi
+
+uci set system.@system[0].hostname='TI04-708H'
+uci commit system
+
+# No automatic reboots or SNMP until the user turns them on.
+while uci -q delete watchcat.@watchcat[0]; do :; done
+uci commit watchcat
+/etc/init.d/snmpd disable
+
+# If the radios never appeared, exit non-zero so this runs again next boot.
+[ $found -ge 2 ] || exit 1
+
+touch /etc/config/linkos
+uci set linkos.main=linkos
+uci set linkos.main.configured='1'
+uci commit linkos
+exit 0

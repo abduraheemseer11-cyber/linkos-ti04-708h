@@ -1,0 +1,123 @@
+#!/bin/sh
+# ubus object "linkos": the few things that stock ubus objects don't provide.
+
+. /usr/share/libubox/jshn.sh
+
+reply() {
+	json_init
+	json_add_boolean ok "$1"
+	[ -n "$2" ] && json_add_string output "$2"
+	json_dump
+}
+
+arg() {
+	json_load "$input"
+	json_get_var "$1" "$1"
+}
+
+case "$1" in
+list)
+	cat <<'EOF'
+{"ports":{},"cpu":{},"discover":{},"lldp":{},"log":{},"netmode":{"mode":"str"},
+"setpassword":{"password":"str"},"service":{"name":"str","enable":true},
+"flash":{"keep":true},"restore":{},"factory_reset":{}}
+EOF
+	;;
+call)
+	input=$(cat)
+	case "$2" in
+	ports)
+		json_init
+		json_add_array ports
+		for p in wan lan1 lan2 lan3 lan4; do
+			[ -d /sys/class/net/$p ] || continue
+			json_add_object ""
+			json_add_string name "$p"
+			json_add_boolean up "$(cat /sys/class/net/$p/carrier 2>/dev/null || echo 0)"
+			json_add_int speed "$(cat /sys/class/net/$p/speed 2>/dev/null || echo 0)"
+			json_close_object
+		done
+		json_close_array
+		json_dump
+		;;
+	cpu)
+		read -r _ u n s i w q sq _ < /proc/stat
+		json_init
+		json_add_int total $((u + n + s + i + w + q + sq))
+		json_add_int idle $((i + w))
+		json_dump
+		;;
+	discover)
+		/usr/sbin/linkos-discoveryd -s -i br-lan 2>/dev/null || echo '{"devices":[]}'
+		;;
+	lldp)
+		reply 1 "$(lldpcli show neighbors 2>&1)"
+		;;
+	log)
+		reply 1 "$(logread -l 150)"
+		;;
+	netmode)
+		arg mode
+		if /usr/lib/linkos/netmode.sh "$mode"; then
+			(sleep 2; reload_config) >/dev/null 2>&1 &
+			reply 1
+		else
+			reply 0 "invalid mode"
+		fi
+		;;
+	setpassword)
+		arg password
+		if [ ${#password} -lt 4 ]; then
+			reply 0 "password too short"
+		elif printf '%s\n%s\n' "$password" "$password" | passwd root >/dev/null 2>&1; then
+			printf '%s\n%s\n' "$password" "$password" | passwd ubnt >/dev/null 2>&1
+			reply 1
+		else
+			reply 0 "passwd failed"
+		fi
+		;;
+	service)
+		json_load "$input"
+		json_get_var name name
+		json_get_var enable enable
+		case "$name" in
+		snmpd|sysntpd|linkos-discoveryd|watchcat)
+			if [ "$enable" = 1 ]; then
+				/etc/init.d/$name enable
+				/etc/init.d/$name restart >/dev/null 2>&1
+			else
+				/etc/init.d/$name stop >/dev/null 2>&1
+				/etc/init.d/$name disable
+			fi
+			reply 1
+			;;
+		*) reply 0 "unknown service" ;;
+		esac
+		;;
+	flash)
+		arg keep
+		if out=$(sysupgrade -T /tmp/firmware.bin 2>&1); then
+			n=""
+			[ "$keep" = 1 ] || n="-n"
+			(sleep 3; sysupgrade $n /tmp/firmware.bin) >/dev/null 2>&1 &
+			reply 1
+		else
+			rm -f /tmp/firmware.bin
+			reply 0 "$out"
+		fi
+		;;
+	restore)
+		if tar -tzf /tmp/backup.tar.gz >/dev/null 2>&1 && sysupgrade -r /tmp/backup.tar.gz; then
+			(sleep 3; reboot) >/dev/null 2>&1 &
+			reply 1
+		else
+			reply 0 "invalid backup file"
+		fi
+		;;
+	factory_reset)
+		(sleep 3; firstboot -y; reboot) >/dev/null 2>&1 &
+		reply 1
+		;;
+	esac
+	;;
+esac
